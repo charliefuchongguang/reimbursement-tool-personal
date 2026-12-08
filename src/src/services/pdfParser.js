@@ -25,7 +25,8 @@ export async function parsePdf(input) {
 
   let pdfDoc
   try {
-    const loadingTask = pdfjsLib.getDocument({ data })
+    // cMapUrl 用于解码 CID 字体（如 12306 新版电子发票），缺失会导致中文提取失败
+    const loadingTask = pdfjsLib.getDocument({ data, cMapUrl: '/cmaps/', cMapPacked: true })
     pdfDoc = await loadingTask.promise
   } catch (e) {
     const msg = e?.message || String(e)

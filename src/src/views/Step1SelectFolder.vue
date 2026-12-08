@@ -393,6 +393,7 @@ async function findZipFilesRecursive(dirHandle, path, results) {
     if (entry.kind === 'file' && entry.name.toLowerCase().endsWith('.zip')) {
       results.push({ handle: entry, parentDir: dirHandle, path: path ? `${path}/${entry.name}` : entry.name })
     } else if (entry.kind === 'directory') {
+      if (isJunkDirName(entry.name)) continue
       const subHandle = await dirHandle.getDirectoryHandle(entry.name)
       await findZipFilesRecursive(subHandle, path ? `${path}/${entry.name}` : entry.name, results)
     }
@@ -443,8 +444,8 @@ async function extractZipFiles(dirHandle) {
         const ext = rawName.toLowerCase().substring(rawName.lastIndexOf('.'))
         if (!validExts.includes(ext)) continue
 
-        // 跳过隐藏文件（如 __MACOSX 开头）
-        if (decodedFilename.startsWith('__MACOSX') || rawName.startsWith('.')) continue
+        // 跳过 macOS 元数据（任意层级的 __MACOSX / ._xxx / 隐藏文件）
+        if (decodedFilename.split('/').some(seg => seg === '__MACOSX' || seg.startsWith('.'))) continue
 
         // 清洗文件名：去除文件系统 API 不允许的非法字符
         const baseName = sanitizeFileName(rawName, ext)
@@ -456,6 +457,11 @@ async function extractZipFiles(dirHandle) {
 
         // 写入文件
         const content = await zipEntry.async('arraybuffer')
+        // PDF 必须包含 %PDF 文件头，否则多为 macOS 元数据或损坏文件
+        if (ext === '.pdf' && !hasPdfHeader(content)) {
+          console.log(`[解压] 跳过非 PDF 内容: ${rawName}`)
+          continue
+        }
         const newFileHandle = await parentDir.getFileHandle(finalName, { create: true })
         const writable = await newFileHandle.createWritable()
         await writable.write(content)
@@ -555,6 +561,19 @@ function sanitizeFileName(rawName, ext) {
   return namePart + extPart
 }
 
+/**
+ * 检查内容是否为 PDF（前 1KB 内出现 %PDF 文件头）
+ */
+function hasPdfHeader(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer, 0, Math.min(1024, arrayBuffer.byteLength))
+  for (let i = 0; i + 4 <= bytes.length; i++) {
+    if (bytes[i] === 0x25 && bytes[i + 1] === 0x50 && bytes[i + 2] === 0x44 && bytes[i + 3] === 0x46) {
+      return true
+    }
+  }
+  return false
+}
+
 // 解决文件名冲突：若目标目录已存在同名文件，自动加 _1, _2 ... 后缀
 async function resolveConflictName(dirHandle, baseName) {
   const dotIdx = baseName.lastIndexOf('.')
@@ -590,9 +609,19 @@ const NON_INVOICE_KEYWORDS = [
   '发票运单',   // 运单明细的另一种命名
 ]
 
+// macOS 打包/解压残留：__MACOSX 目录、AppleDouble 的 ._xxx 文件、.DS_Store 等
+const JUNK_DIR_NAMES = new Set(['__MACOSX', '.Trashes', '.Spotlight-V100', '.fseventsd'])
+function isJunkFileName(name) {
+  return name.startsWith('.')
+}
+function isJunkDirName(name) {
+  return JUNK_DIR_NAMES.has(name) || name.startsWith('.')
+}
+
 async function scanRecursive(dirHandle, path, results) {
   for await (const entry of dirHandle.values()) {
     if (entry.kind === 'file') {
+      if (isJunkFileName(entry.name)) continue
       const name = entry.name.toLowerCase()
       if (name.endsWith('.pdf') || name.endsWith('.xml') || name.endsWith('.ofd')) {
         // 跳过已知的非发票文件（如快递运单明细）
@@ -614,6 +643,7 @@ async function scanRecursive(dirHandle, path, results) {
         })
       }
     } else if (entry.kind === 'directory') {
+      if (isJunkDirName(entry.name)) continue
       const subHandle = await dirHandle.getDirectoryHandle(entry.name)
       await scanRecursive(subHandle, path ? `${path}/${entry.name}` : entry.name, results)
     }
