@@ -2,9 +2,7 @@
   <div class="step1-container">
     <!-- 未选择文件夹：居中引导界面 -->
     <div v-if="!hasFolder" class="select-guide">
-      <el-icon class="folder-icon" :size="64" color="#409eff">
-        <Folder />
-      </el-icon>
+      <CatFollow class="folder-icon" :size="168" />
       <h2 class="guide-title">选择发票文件夹</h2>
       <p class="guide-subtitle">请选择包含发票文件（PDF、XML、OFD）的文件夹</p>
       <el-button
@@ -214,7 +212,6 @@ import { ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import JSZip from 'jszip'
 import {
-  Folder,
   FolderOpened,
   Document,
   Tickets,
@@ -233,6 +230,7 @@ import {
   Calendar
 } from '@element-plus/icons-vue'
 import { useSessionStore } from '@/stores/session'
+import CatFollow from '@/components/CatFollow.vue'
 
 const sessionStore = useSessionStore()
 
@@ -678,7 +676,7 @@ function formatSize(bytes) {
 }
 
 .folder-icon {
-  margin-bottom: 24px;
+  margin-bottom: 12px;
 }
 
 .guide-title {

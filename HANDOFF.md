@@ -53,14 +53,14 @@ cd src && npm install && npm run dev        # :5173，vite 代理 /api -> :3000
 - 打车行程单重构：解析滴滴/高德 → canvas 重绘横版 → 按金额配对，每张打车发票后紧跟其行程单；不拼接=210×140mm 单页(3mm 边距)，拼接=A4 两联；其他票据合并剔除打车行程单
 - 报销单打印靠上对齐（`verticalCentered=false`，小边距）
 - 管理员「账号管理」标签页：账号列表 + 任务数 + 协助改密
+- 首页（第一步引导页）用 `CatFollow.vue` 鼠标跟随小猫替代静态文件夹图标（240 帧雪碧图 `src/src/assets/cat-atlas.webp`，约 1.9MB，import 进 bundle 走哈希长缓存）
 - 入口 `index.html` 设 no-cache，哈希资源长缓存
 
 ## 6. 待办 / 已知问题
-1. WeCom 扫码登录（方案已确认，未实现，见 §8）
-2. 裸域名 `ozranger.top` 无 A 记录，目前只有 `www.ozranger.top` 可用
-3. 行程单重构版式需在真实打印机验证（拼接/不拼接两种）
-4. 历史遗留账号的 `must_change_password=1` 会显示「需改密」，可逐个协助改密或批量清 0
-5. 同事服务器曾因"只更前端未重启后端"导致 `/api/admin/users` 404——更新务必重启 Node
+1. 裸域名 `ozranger.top` 无 A 记录，目前只有 `www.ozranger.top` 可用
+2. 行程单重构版式需在真实打印机验证（拼接/不拼接两种）
+3. 历史遗留账号的 `must_change_password=1` 会显示「需改密」，可逐个协助改密或批量清 0
+4. 同事服务器曾因"只更前端未重启后端"导致 `/api/admin/users` 404——更新务必重启 Node
 
 ## 7. 常见坑
 - `node:sqlite` 是实验特性，需 Node ≥ 22.5；启动的 ExperimentalWarning 忽略即可
@@ -69,25 +69,9 @@ cd src && npm install && npm run dev        # :5173，vite 代理 /api -> :3000
 - 本机到 GitHub/该域名的连接偶发 reset，重试或改用服务器侧验证
 - 前端更新后让用户 Ctrl+Shift+R（`index.html` 已 no-cache）
 
-## 8. WeCom 扫码登录（已确认的需求，待实现）
-- 形态：企业微信扫码登录（wwlogin），桌面 Chrome/Edge 使用（因为 File System Access API）
-- 三分支：
-  - ① `identities` 已绑定 → 直接签发 JWT
-  - ② 手机号命中已有账号 → 确认页「是否绑定到 XXX」→ 确认即绑定（方案 A，无需输入原密码）
-  - ③ 都未命中 → 静默建档（仅企微可登录，`password_hash` 随机，`phone` 用 `wecom:<userid>` 占位）→ 直接登录
-  - ④ 手机号已被其他企微绑定 → 提示联系管理员解绑
-- 同一账号只允许绑定 1 个企微身份；保留手机号+密码登录作兜底
-- 手机号来源优先级：CSV 名单(`wecom_userid`→phone) → 通讯录 API `user/get` → 无(走③)
-- 新表：
-  ```sql
-  identities(id, user_id, provider, external_id, display_name, created_at,
-             UNIQUE(provider, external_id), UNIQUE(user_id, provider))
-  wecom_roster(wecom_userid PK, name, phone, updated_at)
-  ```
-- 名单导入：管理员页面上传 CSV（浏览器 FileReader 解析 → POST JSON），表头 `wecom_userid,name,phone`
-- 接口规划：`GET /api/auth/wecom/config`、`POST /api/auth/wecom/callback`、`POST /api/auth/wecom/bind`；管理员名单 CRUD
-- 前置：企微后台自建应用（CorpID/AgentId/Secret）、可信域名 `www.ozranger.top`、`WW_verify_*.txt` 放 `src/public`、扫码回调域、通讯录权限（可选）
-- Secret 只存服务器 `.env`，永不下发
+## 8. 企微扫码登录：个人版不做
+- 已明确放弃，本版只保留「手机号 + 密码」登录，后续不要再提这个需求
+- 原方案的完整设计（identities / wecom_roster 表、三分支绑定、CSV 名单）仅在公司版可能用到
 
 ## 9. 个人服务器切换到新仓（待做）
 ```bash
@@ -103,5 +87,5 @@ systemctl restart reimbursement
 
 ## 10. 新对话建议先确认
 - 当前两版是否已彻底独立（个人服务器已切到新仓？公司服务器仍在旧仓？）
-- 下一步优先级：先做 WeCom 扫码登录，还是先修 §6 的遗留项
-- 若做 WeCom：先要 CorpID/AgentId/Secret + 校验文件名 + 首版 CSV 名单
+- 下一步优先级：先修 §6 的遗留项，还是做新功能
+- 企微扫码登录已确认不做（§8），不要重复提议
